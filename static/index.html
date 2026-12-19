@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Multimodal Clinical Acoustic Depression Detection</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body.light {
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        body.light .bg-slate-950 { background-color: #f1f5f9; }
+        body.light .bg-slate-900 { background-color: #ffffff; }
+        body.light .bg-slate-900\/60 { background-color: rgba(255, 255, 255, 0.85); }
+        body.light .bg-slate-800 { background-color: #e2e8f0; }
+        body.light .border-slate-800 { border-color: #cbd5e1; }
+        body.light .border-slate-700 { border-color: #94a3b8; }
+        body.light .text-slate-100 { color: #0f172a; }
+        body.light .text-slate-200 { color: #1e293b; }
+        body.light .text-slate-300 { color: #334155; }
+        body.light .text-slate-400 { color: #475569; }
+        body.light .text-slate-500 { color: #64748b; }
+
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #ffffff !important; color: #000000 !important; }
+        }
+    </style>
+</head>
+<body id="app-body" class="bg-slate-950 text-slate-100 min-h-screen overflow-x-hidden font-sans antialiased">
+
+    <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 shrink-0">
+                    <i data-lucide="activity" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-100 truncate">
+                        Acoustic &amp; Multimodal Depression Biomarker Dashboard
+                    </h1>
+                    <p class="text-[11px] text-slate-400 truncate">
+                        Generated: <span id="print-date">--</span> • FastAPI • ResNet-50 • Visual Context Cue
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="resetDashboard()"
+                    class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span>Reset</span>
+                </button>
+                <button type="button" onclick="exportClinicalReport()"
+                    class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+                    <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Print / PDF</span>
+                </button>
+                <button type="button" onclick="toggleTheme()" aria-label="Toggle theme"
+                    class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                    <i id="sun-icon" data-lucide="sun" class="w-4 h-4"></i>
+                    <i id="moon-icon" data-lucide="moon" class="w-4 h-4 hidden"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Left Column: Input & Capture Controls -->
+        <section class="lg:col-span-5 space-y-6 no-print">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                        <i data-lucide="mic" class="w-4 h-4 text-cyan-400"></i>
+                        <span>Signal Acquisition</span>
+                    </h2>
+
+                    <div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 shrink-0">
+                        <button id="tab-mic-btn" type="button" onclick="switchInputTab('mic')"
+                            class="px-2.5 py-1 text-xs font-medium rounded-md bg-cyan-600 text-white shadow-sm transition whitespace-nowrap">
+                            Live Record (Mic + Cam)
+                        </button>
+                        <button id="tab-upload-btn" type="button" onclick="switchInputTab('upload')"
+                            class="px-2.5 py-1 text-xs font-medium rounded-md text-slate-400 hover:text-white transition whitespace-nowrap">
+                            Upload Media
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Live Record Tab (Default Active) -->
+                <div id="input-tab-mic" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="relative rounded-xl bg-slate-950 border border-slate-800 overflow-hidden h-36 flex items-center justify-center">
+                            <video id="live-cam-preview" autoplay playsinline muted class="hidden absolute inset-0 w-full h-full object-cover"></video>
+                            <div id="cam-placeholder" class="relative z-10 text-center text-slate-500 text-xs space-y-1 p-3">
+                                <i data-lucide="video" class="w-5 h-5 mx-auto text-cyan-400/80"></i>
+                                <div>Live Cam Ready</div>
+                            </div>
+                        </div>
+
+                        <div class="relative rounded-xl bg-slate-950 border border-slate-800 overflow-hidden h-36 flex items-center justify-center">
+                            <canvas id="mic-waveform" class="absolute inset-0 w-full h-full"></canvas>
+                            <div id="waveform-placeholder" class="relative z-10 text-center text-slate-500 text-xs space-y-1 p-3">
+                                <i data-lucide="radio" class="w-5 h-5 mx-auto text-cyan-400/80"></i>
+                                <div>Mic Standby</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <canvas id="live-photo-canvas" class="hidden"></canvas>
+
+                    <div class="flex items-center justify-between text-xs bg-slate-950/80 px-3 py-2 rounded-xl border border-slate-800">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span id="mic-indicator-dot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
+                            <span id="mic-status-label" class="text-slate-300 truncate">Ready to record voice &amp; video</span>
+                        </div>
+                        <span id="mic-timer" class="font-mono text-slate-400 shrink-0 ml-2">00:00 / 00:30</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <button type="button" onclick="captureLivePhoto()"
+                            class="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow transition">
+                            <i data-lucide="camera" class="w-4 h-4 shrink-0"></i>
+                            <span>Take Photo</span>
+                        </button>
+
+                        <button id="record-btn" type="button" onclick="toggleRecording()"
+                            class="py-2.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow transition">
+                            <i data-lucide="video" class="w-4 h-4 shrink-0"></i>
+                            <span id="record-btn-text">Start Recording</span>
+                        </button>
+                    </div>
+
+                    <p class="text-[11px] text-slate-400">
+                        Voice is required; capturing a live photo and/or video provides additional visual cues for a more accurate result.
+                    </p>
+
+                    <div id="audio-playback-container" class="hidden space-y-3 pt-2 border-t border-slate-800">
+                        <div class="space-y-1.5">
+                            <label class="text-xs font-medium text-cyan-300 flex items-center gap-1.5">
+                                <i data-lucide="headphones" class="w-3.5 h-3.5"></i>
+                                <span>Recorded Voice:</span>
+                            </label>
+                            <audio id="mic-audio-playback" controls class="w-full h-9"></audio>
+                        </div>
+
+                        <div id="live-photo-preview-wrapper" class="hidden space-y-1.5">
+                            <label class="text-xs font-medium text-amber-300 flex items-center gap-1.5">
+                                <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                                <span>Captured Live Photo:</span>
+                            </label>
+                            <img id="live-photo-preview" alt="Captured live photo" class="w-40 h-28 object-cover rounded-xl border border-slate-700" />
+                        </div>
+
+                        <div id="video-playback-wrapper" class="hidden space-y-1.5">
+                            <label class="text-xs font-medium text-emerald-300 flex items-center gap-1.5">
+                                <i data-lucide="film" class="w-3.5 h-3.5"></i>
+                                <span>Recorded Live Video:</span>
+                            </label>
+                            <video id="recorded-video-playback" controls class="w-full max-h-48 rounded-xl border border-slate-700 bg-slate-950"></video>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Upload Media Tab (Hidden by Default) -->
+                <div id="input-tab-upload" class="hidden space-y-3">
+                    <div id="drop-zone"
+                        class="border-2 border-dashed border-slate-700 hover:border-cyan-500 rounded-xl p-5 text-center cursor-pointer bg-slate-950/60 transition">
+                        <input id="audio-input" type="file" accept="audio/*" class="hidden" />
+                        <i data-lucide="upload-cloud" class="w-7 h-7 mx-auto text-cyan-400 mb-2"></i>
+                        <div id="file-label" class="text-xs font-medium text-slate-300">Drop acoustic file or browse</div>
+                        <div class="text-[11px] text-slate-500 mt-1">Supports WAV, MP3, OGG, FLAC, WebM</div>
+                    </div>
+                </div>
+
+                <!-- Optional Visual Inputs (Visible in Upload Media Tab) -->
+                <div id="visual-upload-section" class="hidden space-y-3 pt-3 border-t border-slate-800">
+                    <div>
+                        <label for="photo-input" class="block text-xs font-medium text-slate-300 mb-1">Optional Photo Input</label>
+                        <input id="photo-input" type="file" accept="image/*"
+                            class="block w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-cyan-300 hover:file:bg-slate-700" />
+                        <p id="photo-file-label" class="text-[11px] text-slate-400 mt-1">
+                            Optional photo for expression, age &amp; gender cues — adding photo &amp; video provides a more accurate multimodal result.
+                        </p>
+                    </div>
+
+                    <div>
+                        <label for="video-input" class="block text-xs font-medium text-slate-300 mb-1">Optional Video Input</label>
+                        <input id="video-input" type="file" accept="video/*"
+                            class="block w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-cyan-300 hover:file:bg-slate-700" />
+                        <p id="video-file-label" class="text-[11px] text-slate-400 mt-1">
+                            Optional video clip — combining photo &amp; video with voice gives a more accurate assessment (or shoots automatically in Live Record).
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Primary Scan Action -->
+                <button id="analyze-btn" type="button" disabled onclick="executeBackendAnalysis()"
+                    class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-lg transition">
+                    <i id="analyze-static-icon" data-lucide="scan-line" class="w-4 h-4 shrink-0"></i>
+                    <svg id="analyze-spinner" class="hidden animate-spin w-4 h-4 text-white shrink-0" viewBox="0 0 24 24" fill="none">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    </svg>
+                    <span id="analyze-btn-text">Execute Biomarker Intelligence Scan</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Right Column: Clinical Biomarker & XAI Results -->
+        <section class="lg:col-span-7 space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-4">
+                        <div class="relative w-20 h-20 shrink-0">
+                            <svg class="w-20 h-20 -rotate-90" viewBox="0 0 36 36">
+                                <circle cx="18" cy="18" r="15.915" fill="none" stroke="currentColor" stroke-width="3" class="text-slate-800"></circle>
+                                <circle id="score-ring" cx="18" cy="18" r="15.915" fill="none" stroke="currentColor" stroke-width="3"
+                                    stroke-dasharray="0, 100" stroke-linecap="round" class="text-slate-500 transition-all duration-500"></circle>
+                            </svg>
+                            <div id="risk-score" class="absolute inset-0 flex items-center justify-center text-sm font-bold font-mono text-slate-500">--%</div>
+                        </div>
+
+                        <div class="space-y-1">
+                            <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Composite Biomarker Index</div>
+                            <span id="stage-badge" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700">
+                                Awaiting Signal
+                            </span>
+                            <div id="weight-breakdown-label" class="text-xs text-slate-400 pt-0.5">
+                                Voice Primary (85%) • Visual Secondary (15%)
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 text-center bg-slate-950 p-3 rounded-xl border border-slate-800 shrink-0">
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase">Pitch STD</div>
+                            <div id="pitch-std-val" class="text-sm font-mono font-bold text-slate-200">--</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase">High Freq</div>
+                            <div id="freq-energy-val" class="text-sm font-mono font-bold text-slate-200">--</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase">Silence</div>
+                            <div id="silence-ratio-val" class="text-sm font-mono font-bold text-slate-200">--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Visual Context Card -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-3">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                        <i data-lucide="user-check" class="w-4 h-4 text-amber-400"></i>
+                        <span>Secondary Visual Context</span>
+                    </h2>
+                    <span id="visual-status-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-slate-800 text-slate-400 border border-slate-700">
+                        Voice-Only Mode (100%)
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                        <div class="text-slate-500 text-[11px]">Expression</div>
+                        <div id="vis-expression" class="font-semibold text-slate-200 mt-0.5">--</div>
+                    </div>
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                        <div class="text-slate-500 text-[11px]">Affect Cue</div>
+                        <div id="vis-affect" class="font-semibold text-slate-200 mt-0.5">--</div>
+                    </div>
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                        <div class="text-slate-500 text-[11px]">Est. Age</div>
+                        <div id="vis-age" class="font-semibold text-slate-200 mt-0.5">--</div>
+                    </div>
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                        <div class="text-slate-500 text-[11px]">Est. Gender</div>
+                        <div id="vis-gender" class="font-semibold text-slate-200 mt-0.5">--</div>
+                    </div>
+                </div>
+
+                <p id="vis-context-note" class="text-xs text-slate-400">
+                    Optional visual context: adding a photo and/or video provides a more accurate multimodal result; voice-only runs at 100% weight.
+                </p>
+            </div>
+
+            <!-- Charts Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Acoustic Biomarker Radar</h3>
+                    <div class="h-52">
+                        <canvas id="radarChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Stage Probability Distribution</h3>
+                    <div class="h-52">
+                        <canvas id="probChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Spectrogram & Grad-CAM -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-semibold text-slate-300">Mel-Spectrogram</span>
+                        <span id="spec-time-end" class="text-slate-500 font-mono">Awaiting Scan</span>
+                    </div>
+                    <div id="spec-placeholder" class="h-44 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-xs text-slate-500">
+                        No spectrogram generated yet
+                    </div>
+                    <div id="spec-img-wrapper" class="hidden">
+                        <img id="spec-img" alt="Mel Spectrogram" onclick="openModal('spec-img')"
+                            class="w-full h-44 object-contain rounded-xl bg-slate-950 border border-slate-800 cursor-zoom-in" />
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-semibold text-slate-300">ResNet-50 Grad-CAM</span>
+                        <span class="text-slate-500 font-mono">Attention Map</span>
+                    </div>
+                    <div id="heatmap-placeholder" class="h-44 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-xs text-slate-500">
+                        No heatmap generated yet
+                    </div>
+                    <div id="heatmap-img-wrapper" class="hidden">
+                        <img id="heatmap-img" alt="Grad-CAM Heatmap" onclick="openModal('heatmap-img')"
+                            class="w-full h-44 object-contain rounded-xl bg-slate-950 border border-slate-800 cursor-zoom-in" />
+                    </div>
+                </div>
+            </div>
+
+            <!-- XAI Explanations -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-3">
+                <h3 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-cyan-400"></i>
+                    <span>Explainable AI (XAI) Findings</span>
+                </h3>
+                <div id="explanation-container" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 text-slate-500 italic flex items-center justify-center col-span-2 min-h-[140px] text-center">
+                        Initiate an audio intelligence analysis or upload a recording to render diagnostic XAI findings.
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Image Zoom Modal -->
+    <div id="zoom-modal" onclick="closeModal()" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur flex items-center justify-center p-4">
+        <div class="relative max-w-4xl w-full bg-slate-900 border border-slate-700 rounded-2xl p-4" onclick="event.stopPropagation()">
+            <button type="button" onclick="closeModal()" aria-label="Close modal"
+                class="absolute top-3 right-3 p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+            <img id="modal-image" alt="Zoomed diagnostic visual" class="w-full max-h-[80vh] object-contain rounded-xl" />
+        </div>
+    </div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
